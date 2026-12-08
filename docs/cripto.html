@@ -33,6 +33,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 #map{position:relative;margin:0 max(2vw,12px);height:calc(100vh - 150px);min-height:460px;background:#0b0e13;border-radius:10px;overflow:hidden}
 .t{position:absolute;border:1px solid #0b0e13;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;overflow:hidden;text-align:center;line-height:1.1;transition:background-color .6s}
 .t b{font-family:Outfit,sans-serif;font-weight:600}.t small{opacity:.92;font-variant-numeric:tabular-nums}
+.t .px{display:inline-flex;align-items:center;gap:.3em;white-space:nowrap}
+.tk{display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:.8em;line-height:1;opacity:.85;border-radius:3px;padding:.08em .22em;transition:transform .25s,background-color .25s}
+.tk.hot{opacity:1;transform:scale(1.25)}.tk.u.hot{background:#12a150}.tk.d.hot{background:#e5383b}
+@media(prefers-reduced-motion:reduce){.tk{transition:none}.tk.hot{transform:none}}
 #tip{position:fixed;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;box-shadow:0 8px 24px #0006;display:none;z-index:9;min-width:200px}
 #tip b{font:600 15px Outfit,sans-serif}#tip .r{display:flex;justify-content:space-between;gap:16px}#tip .r span{color:var(--mute)}
 .below{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;padding:16px max(2vw,12px) 40px}
@@ -44,7 +48,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 input[type=text]{font:16px Inter,sans-serif;width:100%;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 label.ck{display:flex;gap:8px;align-items:center;min-height:36px;cursor:pointer}
 .note{color:var(--mute);font-size:12.5px}
-.kpi b{display:block}.kpi b span{display:inline}
+.kpi b{display:block}.kpi b span{display:inline;font-size:inherit}.kpi b span.up{color:var(--up)}.kpi b span.dn{color:var(--dn)}
 @media(max-width:600px){#map{height:70vh;min-height:520px}.legend i{width:90px}}
 .tbl{margin:16px max(2vw,12px) 0}.tblhead{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:6px}.tblhead h2{margin:0}
 .scroll{overflow-x:auto}
@@ -110,7 +114,7 @@ const $=id=>document.getElementById(id);
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let period=ls.get('cr_p','24h'),N=ls.get('cr_n',100),hideStable=ls.get('cr_st',true),hideWrap=ls.get('cr_wr',true),CGK=ls.get('cr_cg','');
 let coins=[],bySym={},dirty=true,lastUpd=null,ws=null,liveCount=0;
-const STABLE=/^(usdt|usdc|dai|usde|usds|fdusd|pyusd|tusd|usd1|busd|rlusd|usdtb|usd0|gho|frax|lusd|usdd|usdp|crvusd|susde|susds|eurc|eurs|xaut|paxg|bsc-usd|buidl|usdf|usyc|syrupusdc)$/i;
+const STABLE=/^(usdy|usdg|usdx|usdl|fdusd|usdtb|usd1|rlusd|ustb|usdt|usdc|dai|usde|usds|fdusd|pyusd|tusd|usd1|busd|rlusd|usdtb|usd0|gho|frax|lusd|usdd|usdp|crvusd|susde|susds|eurc|eurs|xaut|paxg|bsc-usd|buidl|usdf|usyc|syrupusdc)$/i;
 const WRAP=/(wrapped|staked|bridged|liquid staked|restaked|wbtc|steth|weeth|cbbtc|lbtc|solvbtc|meth|rseth|jitosol|msol|bnsol|ezeth)/i;
 const isStable=c=>STABLE.test(c.symbol)||(/usd|dollar|euro/i.test(c.name)&&Math.abs((c.current_price||0)-1)<0.03);
 const isWrap=c=>WRAP.test(c.name)||WRAP.test(c.id)||/^(wbtc|weth|steth|wsteth|weeth|cbbtc|lbtc|reth|wbeth|meth|ezeth|rseth|jitosol|msol|bnsol|solvbtc|clbtc|tbtc)$/i.test(c.symbol);
@@ -128,7 +132,7 @@ async function loadCG(){
     coins=j.map(c=>{const sym=c.symbol.toUpperCase();const o={id:c.id,sym,name:c.name,cap:c.market_cap||0,price:c.current_price,
       p1h:c.price_change_percentage_1h_in_currency,p24:c.price_change_percentage_24h_in_currency??c.price_change_percentage_24h,p7d:c.price_change_percentage_7d_in_currency,
       vol:c.total_volume,rank:c.market_cap_rank,h24:c.high_24h,l24:c.low_24h,ch24:c.price_change_24h,open:(c.current_price!=null&&c.price_change_24h!=null)?c.current_price-c.price_change_24h:null,stable:isStable(c),wrap:isWrap(c),live:false};
-      const p=old[sym];if(p&&p.live&&p.id===o.id){o.price=p.price;o.p24=p.p24;o.live=true;o.open=p.open;o.h24=p.h24;o.l24=p.l24;o.ch24=p.ch24}
+      const p=old[sym];if(p&&p.id===o.id){o.tick=p.tick;o.tickAt=p.tickAt;if(!p.live)marcaTick(o,p.price,o.price)}if(p&&p.live&&p.id===o.id){o.price=p.price;o.p24=p.p24;o.live=true;o.open=p.open;o.h24=p.h24;o.l24=p.l24;o.ch24=p.ch24}
       if(!bySym[sym])bySym[sym]=o;return o});
     lastUpd=new Date();dirty=true;
   }catch(e){$('upd').textContent='No se pudo conectar con CoinGecko. Reintento en 1 min.'}
@@ -145,7 +149,7 @@ function openWS(){
       const p=+t.c,o=+t.o;if(!p||!o)continue;
       /* descarta pares que no sean la misma moneda (precio muy distinto al de CoinGecko) */
       if(!c.live&&c.price&&Math.abs(p/c.price-1)>0.15)continue;
-      c.price=p;c.open=o;c.ch24=p-o;c.p24=(p-o)/o*100;c.h24=+t.h;c.l24=+t.l;c.live=true}
+      marcaTick(c,c.price,p);c.price=p;c.open=o;c.ch24=p-o;c.p24=(p-o)/o*100;c.h24=+t.h;c.l24=+t.l;c.live=true}
     liveCount=coins.filter(c=>c.live).length;lastUpd=new Date();dirty=true};
   ws.onclose=()=>{if(ws!==me)return;ws=null;$('wsDot').className='dot';$('wsTxt').textContent='Streaming desconectado, reintentando…';for(const c of coins)c.live=false;setTimeout(openWS,5000)};
   ws.onerror=()=>{try{me.close()}catch(e){}};
@@ -176,9 +180,15 @@ const money=v=>v==null?'—':'$'+(v>=1?v.toLocaleString('en-US',{maximumFraction
 const big=m=>!m?'—':m>=1e12?'$'+(m/1e12).toFixed(2)+' B':m>=1e9?'$'+(m/1e9).toFixed(1)+' mil M':'$'+(m/1e6).toFixed(0)+' M';
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const shown=()=>coins.filter(c=>!(hideStable&&c.stable)&&!(hideWrap&&c.wrap)).slice(0,N);
+let lastTick=0;
+function marcaTick(o,prev,nuevo){if(prev==null||nuevo==null||nuevo===prev)return;o.tick=nuevo>prev?1:-1;o.tickAt=Date.now();lastTick=o.tickAt}
+function flecha(o){if(!o.tick)return'';const hot=Date.now()-(o.tickAt||0)<1500;return`<i class="tk ${o.tick>0?'u':'d'}${hot?' hot':''}" aria-label="${o.tick>0?'subió':'bajó'}">${o.tick>0?'▲':'▼'}</i>`}
 function tile(r){const c=r.it.c,w=r.w,h=r.h;let inner='';const d=chg(c);
-  const fs=Math.max(9,Math.min(36,w/4.2,h/2.6));
-  if(w>26&&h>14){inner=`<b style="font-size:${fs.toFixed(1)}px">${esc(c.sym)}</b>`;if(h>fs*2.3&&w>38)inner+=`<small style="font-size:${Math.max(9,fs*.6).toFixed(1)}px">${pct(d)}</small>`;if(h>fs*3.6&&w>70)inner+=`<small style="font-size:${Math.max(9,fs*.5).toFixed(1)}px">${money(c.price)}</small>`}
+  const fs=Math.max(9,Math.min(36,w/4.2,h/2.6)),fsb=Math.max(8,Math.min(fs,(w-8)/(c.sym.length*0.68)));
+  if(w>26&&h>14){inner=`<b style="font-size:${fsb.toFixed(1)}px">${esc(c.sym)}</b>`;
+    const conPct=h>fs*2.3&&w>38,conPx=h>fs*3.5&&w>58;
+    if(conPct)inner+=`<small style="font-size:${Math.max(9,fs*.6).toFixed(1)}px">${pct(d)}${conPx?'':' '+flecha(c)}</small>`;
+    if(conPx)inner+=`<small class="px" style="font-size:${Math.max(9,fs*.5).toFixed(1)}px">${money(c.price)} ${flecha(c)}</small>`}
   return`<div class="t" data-i="${esc(c.id)}" style="left:${r.x.toFixed(1)}px;top:${r.y.toFixed(1)}px;width:${r.w.toFixed(1)}px;height:${r.h.toFixed(1)}px;background:${col(d)}">${inner}</div>`}
 function render(){
   const m=$('map'),W=m.clientWidth,H=m.clientHeight;if(!W||!H)return;
@@ -243,7 +253,7 @@ $('cStable').onchange=e=>{hideStable=e.target.checked;ls.set('cr_st',hideStable)
 $('cWrap').onchange=e=>{hideWrap=e.target.checked;ls.set('cr_wr',hideWrap);dirty=true};
 $('cgKey').onchange=e=>{CGK=e.target.value.trim();ls.set('cr_cg',CGK);loadCG()};
 const ro=new ResizeObserver(()=>{dirty=true});ro.observe($('map'));
-setInterval(()=>{if(dirty){dirty=false;render()}},700);
+setInterval(()=>{if(Date.now()-lastTick<2500)dirty=true;if(dirty){dirty=false;render()}},700);
 syncBtns();
 loadCG().then(()=>{openWS();schedule()});
 }

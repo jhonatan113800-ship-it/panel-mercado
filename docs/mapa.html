@@ -33,6 +33,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .sec>b{position:absolute;left:6px;top:1px;font:600 11.5px Inter,sans-serif;color:#c9d1d9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 8px)}
 .t{position:absolute;border:1px solid #0b0e13;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;overflow:hidden;text-align:center;line-height:1.1;transition:background-color .6s}
 .t b{font-family:Outfit,sans-serif;font-weight:600}.t small{opacity:.92;font-variant-numeric:tabular-nums}
+.t .px{display:inline-flex;align-items:center;gap:.3em;white-space:nowrap}
+.tk{display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:.8em;line-height:1;opacity:.85;border-radius:3px;padding:.08em .22em;transition:transform .25s,background-color .25s}
+.tk.hot{opacity:1;transform:scale(1.25)}.tk.u.hot{background:#12a150}.tk.d.hot{background:#e5383b}
+@media(prefers-reduced-motion:reduce){.tk{transition:none}.tk.hot{transform:none}}
 .t.flash{outline:2px solid #fff6;outline-offset:-2px}
 #tip{position:fixed;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;box-shadow:0 8px 24px #0006;display:none;z-index:9;min-width:190px}
 #tip b{font:600 15px Outfit,sans-serif}#tip .r{display:flex;justify-content:space-between;gap:16px}#tip .r span{color:var(--mute)}
@@ -48,7 +52,7 @@ input{font:16px Inter,sans-serif;width:100%;min-height:44px;padding:0 12px;borde
 #keybox .card{max-width:440px;width:100%}#keybox p{color:var(--mute);margin:6px 0 12px;font-size:14px}
 #keyerr{color:var(--dn);font-size:13px;min-height:18px}
 .note{color:var(--mute);font-size:12.5px}
-.kpi b{display:block}.kpi b span{display:inline}
+.kpi b{display:block}.kpi b span{display:inline;font-size:inherit}.kpi b span.up{color:var(--up)}.kpi b span.dn{color:var(--dn)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg button{border:0;border-radius:0;min-height:34px}
 .tbl{margin:16px max(2vw,12px) 0}.tblhead{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:6px}.tblhead h2{margin:0}
 .scroll{overflow-x:auto}
@@ -154,7 +158,7 @@ async function getQuote(s){
   const g=gen;const j=await api('quote?symbol='+s.sym);if(g!==gen)return;
   if(!j||(!j.c&&!j.pc)){s.bad=true;dirty=true;return}
   s.pc=j.pc;s.o=j.o;s.h=Math.max(j.h||0,s.live&&s.h?s.h:0)||j.h;s.l=s.live&&s.l?Math.min(j.l||Infinity,s.l):j.l;
-  if(!s.live){s.c=j.c;s.d=j.d!=null?j.d:j.c-j.pc;s.dp=j.dp!=null?j.dp:(j.c-j.pc)/j.pc*100}
+  if(!s.live){marcaTick(s,s.c,j.c);s.c=j.c;s.d=j.d!=null?j.d:j.c-j.pc;s.dp=j.dp!=null?j.dp:(j.c-j.pc)/j.pc*100}
   lastUpd=new Date();dirty=true;
 }
 function nextJob(){
@@ -187,7 +191,7 @@ function openWS(){
   ws.onopen=()=>{subs=byCap().slice(0,50).map(s=>s.sym);for(const s of subs)me.send(JSON.stringify({type:'subscribe',symbol:s}));$('wsDot').className='dot on';$('wsTxt').textContent=`En vivo: ${subs.length} empresas más grandes`};
   ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
     if(m.type!=='trade'||!m.data)return;
-    for(const t of m.data){const s=S[t.s];if(!s)continue;s.c=t.p;s.live=true;if(s.pc){s.d=t.p-s.pc;s.dp=s.d/s.pc*100}if(s.h&&t.p>s.h)s.h=t.p;if(s.l&&t.p<s.l)s.l=t.p;s.flash=Date.now()}
+    for(const t of m.data){const s=S[t.s];if(!s)continue;marcaTick(s,s.c,t.p);s.c=t.p;s.live=true;if(s.pc){s.d=t.p-s.pc;s.dp=s.d/s.pc*100}if(s.h&&t.p>s.h)s.h=t.p;if(s.l&&t.p<s.l)s.l=t.p;s.flash=Date.now()}
     lastUpd=new Date();dirty=true};
   ws.onclose=()=>{if(ws!==me)return;ws=null;for(const s of all())s.live=false;$('wsDot').className='dot';$('wsTxt').textContent='Streaming desconectado, reintentando…';setTimeout(maybeWS,5000)};
   ws.onerror=()=>{try{me.close()}catch(e){}};
@@ -217,9 +221,16 @@ const pct=v=>v==null||isNaN(v)?'—':(v>0?'+':'')+v.toFixed(2)+'%';
 const money=v=>v==null?'—':'$'+(v>=1000?v.toLocaleString('en-US',{maximumFractionDigits:2}):v.toFixed(2));
 const capTxt=m=>!m?'—':m>=1e6?'$'+(m/1e6).toFixed(2)+' B':'$'+(m/1e3).toFixed(0)+' mil M';
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let lastTick=0;
+function marcaTick(o,prev,nuevo){if(prev==null||nuevo==null||nuevo===prev)return;o.tick=nuevo>prev?1:-1;o.tickAt=Date.now();lastTick=o.tickAt}
+function flecha(o){if(!o.tick)return'';const hot=Date.now()-(o.tickAt||0)<1500;return`<i class="tk ${o.tick>0?'u':'d'}${hot?' hot':''}" aria-label="${o.tick>0?'subió':'bajó'}">${o.tick>0?'▲':'▼'}</i>`}
+const pxs=v=>v==null||isNaN(v)?'—':v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 function tile(r){const s=r.it.s,w=r.w,h=r.h;let inner='';
   const fs=Math.max(9,Math.min(34,w/4.2,h/2.6));
-  if(w>26&&h>14){inner=`<b style="font-size:${fs.toFixed(1)}px">${s.sym}</b>`;if(h>fs*2.3&&w>38)inner+=`<small style="font-size:${Math.max(9,fs*.62).toFixed(1)}px">${pct(s.dp)}</small>`}
+  if(w>26&&h>14){inner=`<b style="font-size:${fs.toFixed(1)}px">${s.sym}</b>`;
+    const conPct=h>fs*2.3&&w>38,conPx=h>fs*3.5&&w>58;
+    if(conPct)inner+=`<small style="font-size:${Math.max(9,fs*.62).toFixed(1)}px">${pct(s.dp)}${conPx?'':' '+flecha(s)}</small>`;
+    if(conPx)inner+=`<small class="px" style="font-size:${Math.max(9,fs*.5).toFixed(1)}px">${pxs(s.c)} ${flecha(s)}</small>`}
   const fl=s.flash&&Date.now()-s.flash<900?' flash':'';
   return`<div class="t${fl}" data-s="${s.sym}" style="left:${r.x.toFixed(1)}px;top:${r.y.toFixed(1)}px;width:${r.w.toFixed(1)}px;height:${r.h.toFixed(1)}px;background:${col(s.dp)}">${inner}</div>`}
 function render(){
@@ -298,7 +309,7 @@ $('bSave').onclick=()=>{LIST=$('ta').value;ls.set('nq_list',LIST);closeWS();gen+
 $('bReset').onclick=()=>{LIST=DEF;$('ta').value=DEF;ls.set('nq_list',LIST);closeWS();gen++;build();maybeWS()};
 $('bCaps').onclick=()=>{prof={date:today(),data:{}};ls.set('nq_prof',prof);closeWS();gen++;for(const s of Object.values(S)){s.prof=false;s.cap=null}dirty=true};
 const ro=new ResizeObserver(()=>{dirty=true});ro.observe($('map'));
-setInterval(()=>{if(dirty){dirty=false;render()}},700);
+setInterval(()=>{if(Date.now()-lastTick<2500)dirty=true;if(dirty){dirty=false;render()}},700);
 setInterval(()=>{if(prof.date!==today()){prof={date:today(),data:{}};ls.set('nq_prof',prof);for(const s of Object.values(S)){s.prof=false}}},60000);
 
 build();
